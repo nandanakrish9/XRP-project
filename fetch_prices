@@ -1,0 +1,53 @@
+"""
+Pulls the last 90 days of XRP price history from CoinGecko
+and saves it to xrp_prices.csv (date, price_usd, volume, market_cap).
+
+Free tier docs: https://www.coingecko.com/en/api/documentation
+No API key required for basic public endpoints, but if you signed up
+for a Demo API key, put it below to raise your rate limit.
+"""
+
+import requests
+import csv
+from datetime import datetime, timezone
+
+# Optional: paste your CoinGecko Demo API key here (leave blank if you don't have one)
+API_KEY = ""  # e.g. "CG-xxxxxxxxxxxxxxxxxxxx"
+
+COIN_ID = "ripple"  # CoinGecko's internal id for XRP
+VS_CURRENCY = "usd"
+DAYS = 90
+
+url = f"https://api.coingecko.com/api/v3/coins/{COIN_ID}/market_chart"
+params = {
+    "vs_currency": VS_CURRENCY,
+    "days": DAYS,
+}
+headers = {}
+if API_KEY:
+    headers["x-cg-demo-api-key"] = API_KEY
+
+response = requests.get(url, params=params, headers=headers)
+response.raise_for_status()
+data = response.json()
+
+prices = data["prices"]          # list of [timestamp_ms, price]
+volumes = data["total_volumes"]  # list of [timestamp_ms, volume]
+market_caps = data["market_caps"]  # list of [timestamp_ms, market_cap]
+
+rows = []
+for i in range(len(prices)):
+    ts_ms = prices[i][0]
+    date = datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
+    price = prices[i][1]
+    volume = volumes[i][1] if i < len(volumes) else None
+    market_cap = market_caps[i][1] if i < len(market_caps) else None
+    rows.append([date, price, volume, market_cap])
+
+with open("xrp_prices.csv", "w", newline="") as f:
+    writer = csv.writer(f)
+    writer.writerow(["date", "price_usd", "volume", "market_cap"])
+    writer.writerows(rows)
+
+print(f"Saved {len(rows)} rows to xrp_prices.csv")
+print("Sample:", rows[-1])
