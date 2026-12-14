@@ -27,6 +27,8 @@ Test with:
 """
 
 import sqlite3
+import threading
+import time
 from contextlib import asynccontextmanager
 
 import chromadb
@@ -35,14 +37,26 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from fetch_news import fetch_news
+
 OLLAMA_URL = "http://localhost:11434/api/generate"
 OLLAMA_MODEL = "llama3.1"  # change if you pulled a different model
 OLLAMA_KEEP_ALIVE = "1h"   # keep the model loaded in memory between questions
 OLLAMA_TIMEOUT = 180       # seconds to wait for the model before giving up
+NEWS_REFRESH_SECONDS = 3600
 
 # --- Set up ChromaDB connection once, at startup ---
 chroma_client = chromadb.PersistentClient(path="chroma_db")
 news_collection = chroma_client.get_or_create_collection(name="xrp_news")
+
+
+def refresh_news_forever():
+    while True:
+        try:
+            fetch_news(news_collection)
+        except Exception as error:
+            print(f"News refresh failed: {error}")
+        time.sleep(NEWS_REFRESH_SECONDS)
 
 
 @asynccontextmanager
@@ -70,6 +84,7 @@ async def lifespan(app: FastAPI):
         )
     except Exception:
         pass
+    threading.Thread(target=refresh_news_forever, daemon=True).start()
     yield
 
 
